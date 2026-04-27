@@ -1,0 +1,9 @@
+future==1.0.0
+iso8601==2.1.0
+netifaces==0.11.0
+netinterfaces==0.1.0
+pillow==12.2.0
+pyserial==3.5
+PyYAML==6.0.3
+ttk-text==0.3.3
+ttkthemes==3.3.0

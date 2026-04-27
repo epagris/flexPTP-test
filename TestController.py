@@ -1,45 +1,40 @@
 from DeviceInterface import DeviceInterface
-from LinuxPtpController import LinuxPtpObserver
+from LinuxPtpObserver import LinuxPtpObserver
+from FlexPtpController import FlexPtpController
 
 class TestController:
-    def __reset_flexptp(self) -> None:
-        self.__di.execute_command("ptp reset")
-
-    def __start_e2e_l4(self) -> None:
-        self.__di.execute_command("ptp profile preset default")
-
-    def __start_p2p_l4(self) -> None:
-        self.__di.execute_command("ptp profile preset defp2p")
-
-    def __start_e2e_l2(self) -> None:
-        self.__di.execute_command("ptp profile preset default")
-        self.__di.execute_command("ptp transport 802.3")
-        self.__reset_flexptp()
-
-    def __start_p2p_l2(self) -> None:
-        self.__di.execute_command("ptp profile preset defp2p")
-        self.__di.execute_command("ptp transport 802.3")
-        self.__reset_flexptp()
-
-    def __start_gPTP(self) -> None:
-        self.__di.execute_command("ptp profile preset gPTP") 
-
-    def __set_priority(self, priority1: int, priority2: int) -> None:
-        self.__di.execute_command("ptp priority {:d} {:d}".format(priority1, priority2))
-
-    def __set_domain(self, domain: int) -> None:
-        self.__di.execute_command("ptp domain {:d}".format(domain))
-
-    def __disable_all_logging(self) -> None:
-        logging_types = [ "def", "corr", "ts", "info", "locked", "bmca" ]
-        for lt in logging_types:
-            self.__di.execute_command("ptp log " + lt + " off", expect_results=False)
-
-    def __set_servo_offset(self, offset: int) -> None:
-        self.__di.execute_command("ptp servo offset {:d}".format(offset))
-
+    def __prepare_device(self) -> None:
+        self.__fptp_controller.disable_all_logging()
+        self.__fptp_controller.set_priority(128, 255)
+        self.__fptp_controller.set_domain(0)
+        self.__fptp_controller.reset_flexptp()
 
     def __init__(self, di: DeviceInterface, lptp_observer: LinuxPtpObserver) -> None:
         self.__di = di
+        self.__fptp_controller = FlexPtpController(di)
         self.__lptp_observer = lptp_observer
         pass
+    
+    def start_test_e2e_udp(self) -> None:
+        self.__fptp_controller.start_e2e_udp()
+        self.__lptp_observer.start_linuxptp("E2E_UDP")
+
+    def start_test_e2e_l2(self) -> None:
+        self.__fptp_controller.start_e2e_l2()
+        self.__lptp_observer.start_linuxptp("E2E_L2")
+
+    def start_test_p2p_udp(self) -> None:
+        self.__fptp_controller.start_p2p_udp()
+        self.__lptp_observer.start_linuxptp("P2P_UDP")
+
+    def start_test_p2p_l2(self) -> None:
+        self.__fptp_controller.start_p2p_l2()
+        self.__lptp_observer.start_linuxptp("P2P_L2")
+
+    def start_test_gPTP(self) -> None:
+        self.__fptp_controller.start_gPTP()
+        self.__lptp_observer.start_linuxptp("gPTP")
+
+    def stop_test(self) -> None:
+        self.__lptp_observer.stop_linuxptp()
+

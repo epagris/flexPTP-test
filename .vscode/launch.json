@@ -12,8 +12,10 @@
             "program": "${workspaceFolder}/test_main.py",
             "python": ".venv/bin/python",
             "console": "integratedTerminal",
+            "justMyCode": false,
             "args": [
                 "/dev/ttyACM0",
+                "enp52s0f0"
             ]
         }
     ]
