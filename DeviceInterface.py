@@ -29,10 +29,13 @@ class DeviceInterface:
                         os.write(self.__outpipe_rw_fd[1], data.encode())
                         
                         if self.__out_cb is not None: # invoke callback if provided
-                            self.__out_cb(data)
+                            self.__out_cb(data, "")
 
             except:
                 break # handle closing the device
+            
+        if self.__out_cb is not None: # invoke callback if provided
+            self.__out_cb("", "exit")
                     
 
     def __init__(self, url: str, options: dict = {}) -> None:
@@ -141,7 +144,7 @@ class DeviceInterface:
                     timeout = True
             
             if separate_results: # separation requested
-                records = re.findall("^[ ]*([^:]+)[ ]*:[ ]*(.+)[ ]*$", results.strip(), flags=re.MULTILINE)
+                records = re.findall(r"^[ ]*([^:]+)[ ]*:[ ]*(.+)[ ]*$", results.strip(), flags=re.MULTILINE)
                 results = dict[str, str]()
                 for rec in records:
                     results[rec[0]] = rec[1].strip()
