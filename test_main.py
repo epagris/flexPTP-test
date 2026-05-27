@@ -50,17 +50,4 @@ else:
 lptp_observer = LinuxPtpObserver(args[1])
 lptp_observer.register_observer_callback(echo)
 
-tc = TestController(di, lptp_observer)
-
-tc.start_test_gPTP()
-
-time.sleep(15)
-
-tc.stop_test()
-tc.start_test_e2e_udp()
-
-time.sleep(15)
-
-tc.stop_test()
-
 di.close()

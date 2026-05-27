@@ -1,6 +1,6 @@
 from collections.abc import Callable
 import tkinter as tk
-from tkinter import ttk
+from tkinter import IntVar, StringVar, ttk
 from typing import Callable, Literal
 
 import serial.tools.list_ports
@@ -216,6 +216,7 @@ class BasicTestCasesPanel(ttk.LabelFrame):
                 "type": "general",
                 "delmech": name[0:3].upper(),
                 "layer": name[4:6].upper(),
+                "logSyncInterval": 0,
                 "master": m,
                 "slave": s
             }
@@ -233,7 +234,11 @@ class BasicTestCasesPanel(ttk.LabelFrame):
         
 
 class DefinedTestCasesPanel(ttk.LabelFrame):
-    DEFINED_PROFILES = [ "gPTP" ]
+    DEFINED_PROFILES = { 
+        "gPTP": {
+            "logSyncInterval": -3
+        } 
+    }
     PROFILE_FONT = ("Ubuntu", 12, "italic")
 
     def __init_styles(self) -> None:
@@ -243,9 +248,12 @@ class DefinedTestCasesPanel(ttk.LabelFrame):
     def __init_widgets(self) -> None:
         self.__test_cases = {}
         ri = 0
-        for dprof in self.DEFINED_PROFILES:
+        for dprof_key in self.DEFINED_PROFILES.keys():
+            # fetch profile
+            dprof = self.DEFINED_PROFILES[dprof_key]
+
             # test case label
-            label = ttk.Label(self, text=dprof + ":", font=self.PROFILE_FONT)
+            label = ttk.Label(self, text=dprof_key + ":", font=self.PROFILE_FONT)
             label.grid(row=ri, column=0, padx=6)
 
             # "Master" checkbox
@@ -259,8 +267,9 @@ class DefinedTestCasesPanel(ttk.LabelFrame):
             s_chk.grid(row=ri, column=2)
 
             # store test case
-            self.__test_cases[dprof] = {
+            self.__test_cases[dprof_key] = {
                 "type": "defined",
+                "logSyncInterval": dprof["logSyncInterval"],
                 "master": m,
                 "slave": s
             }
@@ -298,6 +307,153 @@ class TestCasePanel(ttk.LabelFrame):
         return dict(self.__basic_test_panel.get_test_cases()) | dict(self.__defined_test_panel.get_test_cases())
 
 
+class TestParametersPanel(ttk.LabelFrame):
+    def __init_styles(self) -> None:
+        style = ttk.Style()
+        style.configure("Parameters.TLabel", font=gcm.TERMINAL_FONT)
+
+    def __init_layout(self) -> None:
+        self.columnconfigure([0, 1], weight=1)
+    
+    def __init_widgets(self) -> None:
+        # linuxptp initialization timeout
+        linuxptp_init_timeout_label = ttk.Label(self, text="linuxptp init timeout")
+        linuxptp_init_timeout_label.grid(row=0, column=0)
+
+        # BMCA settle timeout
+        bmca_timeout_label = ttk.Label(self, text="BMCA timeout")
+        bmca_timeout_label.grid(row=1, column=0)
+
+        # sync timeout
+        sync_timeout_label = ttk.Label(self, text="Sync timeout")
+        sync_timeout_label.grid(row=2, column=0)
+
+        # minimum number of sync cycles
+        min_sync_cycles_label = ttk.Label(self, text="Min. sync cycles")
+        min_sync_cycles_label.grid(row=3, column=0)
+
+        # max number of sync cycles
+        max_sync_cycles_label = ttk.Label(self, text="Max. sync cycles")
+        max_sync_cycles_label.grid(row=4, column=0)
+
+        # target variance
+        target_variance_label = ttk.Label(self, text="Target variance")
+        target_variance_label.grid(row=5, column=0)
+
+        # averaging window size
+        averaging_window_size_label = ttk.Label(self, text="Averaging window size")
+        averaging_window_size_label.grid(row=6, column=0)
+    
+        # ----------
+
+        # linuxptp init timeout
+        self.__linuxptp_init_timeout_str = StringVar()
+        linuxptp_init_timeout_spinner = ttk.Spinbox(self, format="%.0f s", textvariable=self.__linuxptp_init_timeout_str)
+        linuxptp_init_timeout_spinner["from"] = 2
+        linuxptp_init_timeout_spinner["to"] = 60
+        linuxptp_init_timeout_spinner.set("5 s")
+        linuxptp_init_timeout_spinner.grid(row=0, column=1)
+
+        # BMCA timeout
+        self.__bmca_timeout_str = StringVar()
+        bmca_timeout_spinner = ttk.Spinbox(self, format="%.0f s", textvariable=self.__bmca_timeout_str)
+        bmca_timeout_spinner["from"] = 2
+        bmca_timeout_spinner["to"] = 300
+        bmca_timeout_spinner.set("60 s")
+        bmca_timeout_spinner.grid(row=1, column=1)
+
+        # Sync timeout
+        self.__sync_timeout_str = StringVar()
+        sync_timeout_spinner = ttk.Spinbox(self, format="%.0f cycles", textvariable=self.__sync_timeout_str)
+        sync_timeout_spinner["from"] = 2
+        sync_timeout_spinner["to"] = 300
+        sync_timeout_spinner.set("4 cycles")
+        sync_timeout_spinner.grid(row=2, column=1)
+
+        def crosscheck_min_max_cycles(correct_this: Literal["min", "max"]) -> None:
+            min_cycles = int(self.__min_sync_cycles_str.get()[:-6])
+            max_cycles = int(self.__max_sync_cycles_str.get()[:-6])
+
+            match correct_this:
+                case "min":
+                    if max_cycles <= min_cycles:
+                        min_cycles = max_cycles - 1
+                case "max":
+                    if min_cycles >= max_cycles:
+                        max_cycles = min_cycles + 1
+
+            self.__min_sync_cycles_str.set("{:d} cycles".format(min_cycles))
+            self.__max_sync_cycles_str.set("{:d} cycles".format(max_cycles))
+
+        def crosscheck_based_on_min() -> None:
+            crosscheck_min_max_cycles("max")
+
+        def crosscheck_based_on_max() -> None:
+            crosscheck_min_max_cycles("min")
+
+        # Min Sync cycles
+        self.__min_sync_cycles_str = StringVar()
+        max_sync_cycles_spinner = ttk.Spinbox(self, format="%.0f cycles", textvariable=self.__min_sync_cycles_str, command=crosscheck_based_on_min)
+        max_sync_cycles_spinner["from"] = 0
+        max_sync_cycles_spinner["to"] = 10000000 - 1
+        max_sync_cycles_spinner.set("0 cycles")
+        max_sync_cycles_spinner.grid(row=3, column=1)
+
+        # Max Sync cycles
+        self.__max_sync_cycles_str = StringVar()
+        max_sync_cycles_spinner = ttk.Spinbox(self, format="%.0f cycles", textvariable=self.__max_sync_cycles_str, command=crosscheck_based_on_max)
+        max_sync_cycles_spinner["from"] = 2
+        max_sync_cycles_spinner["to"] = 10000000
+        max_sync_cycles_spinner.set("100 cycles")
+        max_sync_cycles_spinner.grid(row=4, column=1)
+
+        # Target variance
+        self.__target_variance_str = StringVar()
+        target_variance_spinner = ttk.Spinbox(self, format="%.0f ns^2", textvariable=self.__target_variance_str)
+        target_variance_spinner["from"] = 10
+        target_variance_spinner["to"] = 10**18
+        target_variance_spinner["increment"] = 10
+        target_variance_spinner.set("2500 ns^2")
+        target_variance_spinner.grid(row=5, column=1)
+
+        # Averaging window size
+        self.__averaging_window_size_str = StringVar()
+        averaging_window_size_spinner = ttk.Spinbox(self, format="%.0f samples", textvariable=self.__averaging_window_size_str)
+        averaging_window_size_spinner["from"] = 1
+        averaging_window_size_spinner["to"] = 10000
+        averaging_window_size_spinner["increment"] = 1
+        averaging_window_size_spinner.set("10 samples")
+        averaging_window_size_spinner.grid(row=6, column=1)
+
+        # ----------
+
+        # apply styling
+        for widget in self.winfo_children():
+            match widget:
+                case ttk.Label():
+                    widget.configure(style="Parameters.TLabel")
+                    widget.grid(sticky=tk.E)
+
+    def __init__(self, master: tk.Misc | None = None) -> None:
+        super().__init__(master)
+        
+        self.__init_styles()
+        self.__init_layout()
+        self.__init_widgets()
+
+        self.configure(labelwidget=ttk.Label(self, text="Parameters", font=gcm.TITLE_FONT))
+
+    def get_parameters(self) -> dict:
+        return {
+            "linuxptp_init_timeout": int(self.__linuxptp_init_timeout_str.get()[:-1]),
+            "bmca_timeout": int(self.__bmca_timeout_str.get()[:-1]),
+            "sync_timeout": int(self.__sync_timeout_str.get()[:-6]),
+            "sync_min_cycles": int(self.__min_sync_cycles_str.get()[:-6]),
+            "sync_max_cycles": int(self.__max_sync_cycles_str.get()[:-6]),
+            "target_variance": int(self.__target_variance_str.get()[:-4]),
+            "averaging_window_size": int(self.__averaging_window_size_str.get()[:-7]),
+        }
+
 class TestManagerMonitorPanel(ttk.LabelFrame):
     def __init_layout(self) -> None:
         pass
@@ -306,13 +462,14 @@ class TestManagerMonitorPanel(ttk.LabelFrame):
         self.__start_stop_btn = ttk.Button(self, text="START", command=self.__start_stop_tests)
         self.__start_stop_btn.pack()
 
-        tw = ttk.Treeview(self, columns=("name", "result", "start", "end", "duration"), selectmode="none")
+        tw = ttk.Treeview(self, columns=("name", "result", "start", "end", "duration", "comments"), selectmode="none")
         tw.heading("#0", text="#")
         tw.heading("name", text="Name")
         tw.heading("result", text="Result")
         tw.heading("start", text="Start")
         tw.heading("end", text="End")
         tw.heading("duration", text="Duration")
+        tw.heading("comments", text="Comments")
 
         tw.tag_configure("passed", background="LawnGreen")
         tw.tag_configure("failed", background="Salmon")
@@ -379,6 +536,9 @@ class SetupTab(ttk.Frame):
         self.__test_case_panel = TestCasePanel(self)
         self.__test_case_panel.grid(row=0, rowspan=2, column=1, sticky=tk.NSEW, ipady=4, padx=4)
 
+        self.__test_params_panel = TestParametersPanel(self)
+        self.__test_params_panel.grid(row=0, rowspan=3, column=2, sticky=tk.NSEW, ipadx=4, ipady=4)
+
         self.__test_mgr_monitor_panel = TestManagerMonitorPanel(self)
         self.__test_mgr_monitor_panel.grid(row=2, column=0, columnspan=2, sticky=tk.NSEW, ipady=4, padx=4)
 
@@ -413,9 +573,12 @@ class SetupTab(ttk.Frame):
         }
         return settings
     
+    def get_parameters(self) -> dict:
+        return self.__test_params_panel.get_parameters()
+    
     def set_option_widgets_state(self, state: Literal["normal", "disabled"]) -> None:
         # collect frames to deal with
-        frames = [ self.__flexPtp_options_panel, self.__linuxptp_options_panel, self.__test_case_panel ]
+        frames = [ self.__flexPtp_options_panel, self.__linuxptp_options_panel, self.__test_case_panel, self.__test_params_panel ]
 
         # create a recursive state configuration function that traverses widgets
         def set_widget_state(parent: tk.Widget | tk.Toplevel) -> None:
